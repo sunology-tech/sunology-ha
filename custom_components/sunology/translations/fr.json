@@ -34,6 +34,44 @@
           "unknown": "État inconnu"
         }
       }
+    },
+    "select": {
+      "storey_working_mode": {
+        "state": {
+          "undefined": "Non défini",
+          "cloud_schedule": "Suncast",
+          "hub_remote": "Expert",
+          "custom_remote": "Home Assistant"
+        }
+      },
+      "meter_clamp_mode": {
+        "state": {
+          "three_phase": "Triphasé",
+          "single_phase": "Monophasé"
+        }
+      },
+      "meter_clamp_type": {
+        "state": {
+          "unused": "Inutilisée",
+          "producer": "Production",
+          "load": "Consommation",
+          "grid": "Réseau"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "storey_not_custom_remote": {
+      "message": "La Storey n'applique une consigne de puissance qu'en mode de fonctionnement Home Assistant. Changez d'abord le mode de fonctionnement."
+    },
+    "meter_clamp_three_phase_only": {
+      "message": "Le réglage global des pinces n'est utilisé qu'en mode triphasé. Changez d'abord le mode des pinces."
+    },
+    "meter_clamp_single_phase_only": {
+      "message": "En mode triphasé, seul le réglage global des pinces est utilisé. Passez le mode des pinces en monophasé pour régler chaque pince."
+    },
+    "meter_clamp_single_grid": {
+      "message": "Une seule pince peut mesurer le réseau. Changez d'abord la pince actuellement réglée sur réseau."
     }
   }
 }

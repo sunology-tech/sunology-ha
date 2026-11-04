@@ -61,7 +61,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(PACKAGE_NAME)
 
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.BUTTON]
 
 
 async def async_setup_entry(hass, entry: SunologyConfigEntry):
@@ -449,6 +449,23 @@ class SunologyContext:
             }
         })
 
+    async def send_deviceFeatures(self, device_id: str, features: dict):
+        """Send deviceConfig features command for a device"""
+        await self.socket.send_hub_command({
+            "deviceConfig": {
+                "id": device_id,
+                "features": features
+            }
+        })
+        # One change moves several entities of the device (clamp mode and clamps).
+        for coordinated_device in self._sunology_devices_coordinated:
+            if coordinated_device['device'].device_id == device_id:
+                _update_entities(coordinated_device)
+
+    async def send_batteryCommand(self, device_id: str, body: dict):
+        """Send a batteryCommand to a WebSocket battery, relayed by the hub"""
+        await self.socket.send_transfer_command(device_id, "batteryCommand", body)
+
 
     def process_new_device(self, product_data):
         new_devices = []
@@ -463,7 +480,8 @@ class SunologyContext:
                 if device.device_id == product_data['id']:
                     found = True
                     device.update_product(product_data)
-                    
+                    _update_entities(coordinated_device)
+
                     if product_data['productName'] == "STREAM_CONNECT" and "devices" in product_data.keys():
                         for sub_device in product_data['devices']:
                             new_devices.extend(self.process_new_device(sub_device))
@@ -496,7 +514,10 @@ class SunologyContext:
             _LOGGER.info("Device not found in coordoned device list %s , %s", product_data['id'], [x['device'].device_id for x in self._sunology_devices_coordinated])
             match product_data['productName']:
                 case "PLAY_MAX":
-                    new_devices.append(PLAYMax(product_data))
+                    device_id = product_data['id']
+                    async def send_batteryCommand_callback(body: dict, captured_id=device_id):
+                        await self.send_batteryCommand(captured_id, body)
+                    new_devices.append(PLAYMax(product_data, send_batteryCommand_callback))
                 case "PLAY" | "PLAY2":
                     new_devices.append(PLAY(product_data))
                 case "CITY":
@@ -521,7 +542,10 @@ class SunologyContext:
                         await self.send_setFlowNodeMode(captured_id, mode)
                     new_devices.append(LegrandContactor(product_data, set_flowNodeMode_callback))
                 case "STOREY":
-                    master = StoreyMaster(product_data)
+                    device_id = product_data['id']
+                    async def send_batteryCommand_callback(body: dict, captured_id=device_id):
+                        await self.send_batteryCommand(captured_id, body)
+                    master = StoreyMaster(product_data, send_batteryCommand_callback)
                     products_valid=True
                     if 'battery' not in product_data.keys():
                         _LOGGER.warning("No battery data found for Storey %s", product_data['id'])
@@ -541,7 +565,10 @@ class SunologyContext:
                     if products_valid:
                         new_devices.append(master)
                 case "STREAM_METER":
-                    new_devices.append(SmartMeter_3P(product_data))
+                    device_id = product_data['id']
+                    async def set_clamps_callback(clamps: dict, captured_id=device_id):
+                        await self.send_deviceFeatures(captured_id, clamps)
+                    new_devices.append(SmartMeter_3P(product_data, set_clamps_callback))
                 case "ERL_GEN2":
                     new_devices.append(LinkyTransmitter(product_data))
                 case _:

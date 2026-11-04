@@ -58,6 +58,25 @@ class FlowWorkingModes(StrEnum):
     COST_OPTIM = "COST_OPTIM"
     POWER_OPTIM = "POWER_OPTIM"
 
+class StoreyWorkingModes(StrEnum):
+    """Storey working mode (batteryCommand.workingMode)."""
+    UNDEFINED = "UNDEFINED"
+    CLOUD_SCHEDULE = "CLOUD_SCHEDULE"
+    HUB_REMOTE = "HUB_REMOTE"
+    # The only mode in which the Storey applies a setPower sent from Home Assistant.
+    CUSTOM_REMOTE = "CUSTOM_REMOTE"
+
+# Storey setPower bound (W) until the battery reports its own (maxCons / maxProd):
+# a single pack, the smallest Storey.
+STOREY_SET_POWER_DEFAULT = 500
+# Storey minSoc bounds (%): the battery never goes below 5 %.
+STOREY_MIN_SOC_MIN = 5
+STOREY_MIN_SOC_MAX = 100
+
+# PLAY Max batteryCommand.chargingThreshold bounds (W of PV power).
+PLAYMAX_CHARGING_THRESHOLD_MIN = 130
+PLAYMAX_CHARGING_THRESHOLD_MAX = 425
+
 class FeatureFlowNodeModes(StrEnum):
     """Phase of a smart meter."""
     FLOW = "FLOW"

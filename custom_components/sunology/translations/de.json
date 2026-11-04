@@ -34,6 +34,44 @@
           "unknown": "Unbekannter Status"
         }
       }
+    },
+    "select": {
+      "storey_working_mode": {
+        "state": {
+          "undefined": "Nicht definiert",
+          "cloud_schedule": "Suncast",
+          "hub_remote": "Expert",
+          "custom_remote": "Home Assistant"
+        }
+      },
+      "meter_clamp_mode": {
+        "state": {
+          "three_phase": "Dreiphasig",
+          "single_phase": "Einphasig"
+        }
+      },
+      "meter_clamp_type": {
+        "state": {
+          "unused": "Nicht verwendet",
+          "producer": "Erzeugung",
+          "load": "Verbrauch",
+          "grid": "Netz"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "storey_not_custom_remote": {
+      "message": "Die Storey übernimmt eine Sollleistung nur im Betriebsmodus Home Assistant. Ändern Sie zuerst den Betriebsmodus."
+    },
+    "meter_clamp_three_phase_only": {
+      "message": "Die globale Zangeneinstellung wird nur im dreiphasigen Modus verwendet. Ändern Sie zuerst den Zangenmodus."
+    },
+    "meter_clamp_single_phase_only": {
+      "message": "Im dreiphasigen Modus wird nur die globale Zangeneinstellung verwendet. Stellen Sie den Zangenmodus auf einphasig, um jede Zange einzustellen."
+    },
+    "meter_clamp_single_grid": {
+      "message": "Nur eine Zange kann das Netz messen. Ändern Sie zuerst die Zange, die derzeit auf Netz eingestellt ist."
     }
   }
 }

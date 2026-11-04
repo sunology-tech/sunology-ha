@@ -34,6 +34,44 @@
           "unknown": "Estado desconocido"
         }
       }
+    },
+    "select": {
+      "storey_working_mode": {
+        "state": {
+          "undefined": "No definido",
+          "cloud_schedule": "Suncast",
+          "hub_remote": "Expert",
+          "custom_remote": "Home Assistant"
+        }
+      },
+      "meter_clamp_mode": {
+        "state": {
+          "three_phase": "Trifásico",
+          "single_phase": "Monofásico"
+        }
+      },
+      "meter_clamp_type": {
+        "state": {
+          "unused": "Sin usar",
+          "producer": "Producción",
+          "load": "Consumo",
+          "grid": "Red"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "storey_not_custom_remote": {
+      "message": "La Storey solo aplica una consigna de potencia en el modo de funcionamiento Home Assistant. Cambie primero el modo de funcionamiento."
+    },
+    "meter_clamp_three_phase_only": {
+      "message": "El ajuste global de las pinzas solo se usa en modo trifásico. Cambie primero el modo de las pinzas."
+    },
+    "meter_clamp_single_phase_only": {
+      "message": "En modo trifásico solo se usa el ajuste global de las pinzas. Cambie el modo de las pinzas a monofásico para ajustar cada pinza."
+    },
+    "meter_clamp_single_grid": {
+      "message": "Solo una pinza puede medir la red. Cambie primero la pinza ajustada actualmente en red."
     }
   }
 }

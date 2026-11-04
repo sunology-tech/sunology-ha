@@ -427,7 +427,7 @@ class HOMEInverter(SunologyAbstractDevice, SolarEventInterface):
 class StoreyMaster(SunologyAbstractDevice, BatteryPackInterface, BatteryEventInterface):
     """Home Assistant representation of a Sunology device PLAY."""
 
-    def __init__(self, raw_storey):
+    def __init__(self, raw_storey, send_battery_command_callback: Callable[[dict], None] = None):
         """Initialize PLAYMax device."""
         super().__init__(raw_storey)
 
@@ -436,6 +436,9 @@ class StoreyMaster(SunologyAbstractDevice, BatteryPackInterface, BatteryEventInt
         self._unique_id: str = f"{raw_storey['id']}"
         self._status = None
         self._acVoltage = None
+        self._working_mode = raw_storey.get('workingMode')
+        self._min_soc = raw_storey.get('minSoc')
+        self._send_battery_command_callback = send_battery_command_callback
 
     @property
     def suggested_area(self) -> str:
@@ -477,6 +480,42 @@ class StoreyMaster(SunologyAbstractDevice, BatteryPackInterface, BatteryEventInt
         """Set the status value"""
         self._status = status
 
+    @property
+    def working_mode(self):
+        """Working mode reported in productInfo"""
+        return self._working_mode
+
+    @property
+    def min_soc(self):
+        """Minimal SoC kept for backup, in %"""
+        return self._min_soc
+
+    async def send_battery_command(self, body: dict):
+        """Send a batteryCommand to the Storey, relayed by the hub (transferCommand)."""
+        if self._send_battery_command_callback is None:
+            _LOGGER.error("No callback set for send_battery_command")
+            return
+        await self._send_battery_command_callback(body)
+        # The Storey only reports workingMode / minSoc on its next productInfo:
+        # keep what was sent until then.
+        if 'workingMode' in body:
+            self._working_mode = body['workingMode']
+        if 'minSoc' in body:
+            self._min_soc = body['minSoc']
+
+    def update_product(self, raw_event):
+        super().update_product(raw_event)
+        if 'workingMode' in raw_event.keys():
+            self._working_mode = raw_event['workingMode']
+        if 'minSoc' in raw_event.keys():
+            self._min_soc = raw_event['minSoc']
+        # Power limits follow the pack count: re-read them on every productInfo.
+        if 'battery' in raw_event.keys():
+            if 'maxCons' in raw_event['battery'].keys():
+                self.maxInput = raw_event['battery']['maxCons']
+            if 'maxProd' in raw_event['battery'].keys():
+                self.maxOutput = raw_event['battery']['maxProd']
+
 class StoreyPack(SunologyAbstractDevice, BatteryPackInterface, BatteryEventInterface):
     """Home Assistant representation of a Sunology device PLAY."""
 
@@ -512,7 +551,7 @@ class StoreyPack(SunologyAbstractDevice, BatteryPackInterface, BatteryEventInter
 class PLAYMax(SunologyAbstractDevice, SolarEventInterface, BatteryEventInterface):
     """Home Assistant representation of a Sunology device PLAYMax."""
 
-    def __init__(self, raw_playmax):
+    def __init__(self, raw_playmax, send_battery_command_callback: Callable[[dict], None] = None):
         """Initialize PLAYMax device."""
         super().__init__(raw_playmax)
         SolarEventInterface.__init__(self, raw_playmax)
@@ -522,6 +561,53 @@ class PLAYMax(SunologyAbstractDevice, SolarEventInterface, BatteryEventInterface
         self._batTmp = None
         self._pvP = None
         self._miP = None
+        self._charging_threshold = raw_playmax.get('batteryChargingThreshold')
+        # batteryOn false is the ENERGY_BACKUP mode: discharge locked for 18 hours.
+        self._discharge_locked = raw_playmax.get('batteryDischargeLocked', False)
+        self._send_battery_command_callback = send_battery_command_callback
+
+    @property
+    def charging_threshold(self):
+        """PV power from which the battery starts charging, in W"""
+        return self._charging_threshold
+
+    @property
+    def battery_on(self) -> bool:
+        """True in auto mode, False in ENERGY_BACKUP (discharge locked for 18 hours)"""
+        return not self._discharge_locked
+
+    async def _send_battery_command(self, body: dict):
+        """Send a batteryCommand to the PLAY Max, relayed by the hub (transferCommand)."""
+        if self._send_battery_command_callback is None:
+            _LOGGER.error("No callback set for send_battery_command")
+            return
+        await self._send_battery_command_callback(body)
+
+    async def set_battery_on(self, value: bool):
+        """Auto mode (True) or ENERGY_BACKUP (False): the battery stops discharging
+        for 18 hours to keep its energy."""
+        await self._send_battery_command({"batteryOn": value})
+        # Only reported back on the next productInfo: keep what was sent until then.
+        self._discharge_locked = not value
+
+    async def set_charging_threshold(self, value: int):
+        """Send the charging threshold.
+
+        batteryOn is mandatory in the PLAY Max batteryCommand and false forces the
+        18 hours ENERGY_BACKUP: the current state is sent back unchanged.
+        """
+        await self._send_battery_command({
+            "batteryOn": self.battery_on,
+            "chargingThreshold": value,
+        })
+        self._charging_threshold = value
+
+    def update_product(self, raw_event):
+        super().update_product(raw_event)
+        if 'batteryChargingThreshold' in raw_event.keys():
+            self._charging_threshold = raw_event['batteryChargingThreshold']
+        if 'batteryDischargeLocked' in raw_event.keys():
+            self._discharge_locked = raw_event['batteryDischargeLocked']
 
     @property
     def suggested_area(self) -> str:
@@ -1202,7 +1288,7 @@ class LinkyTransmitter(SunologyAbstractDevice):
 class SmartMeter_3P(SunologyAbstractDevice):
     """Home Assistant representation of a Sunology device Smart."""
 
-    def __init__(self, raw_smartmeter):
+    def __init__(self, raw_smartmeter, set_clamps_callback: Callable[[dict], None] = None):
         """Initialize SmartMeter_3 device."""
         super().__init__(raw_smartmeter)
         self._freq = None
@@ -1212,9 +1298,11 @@ class SmartMeter_3P(SunologyAbstractDevice):
             SmartMeterPhase.PHASE_2:   SmartMeter_ElectricalData(),
             SmartMeterPhase.PHASE_3:   SmartMeter_ElectricalData()
         }
-        if 'features' in raw_smartmeter.keys():
-            self._features = SmartMeter_ElectricalDataFeatures()
-            self._features.update_electrical_data_feature(raw_smartmeter['features'])
+        # The hub leaves out the unused clamps, all of them when none is set: a
+        # meter without features has every clamp UNUSED.
+        self._features = SmartMeter_ElectricalDataFeatures()
+        self._features.update_electrical_data_feature(raw_smartmeter.get('features', {}))
+        self._set_clamps_callback = set_clamps_callback
 
     @property
     def suggested_area(self) -> str:
@@ -1261,9 +1349,32 @@ class SmartMeter_3P(SunologyAbstractDevice):
     def update_product(self, raw_event):
         super().update_product(raw_event)
         if 'features' in raw_event.keys():
-            if self._features is None:
-                self._features = SmartMeter_ElectricalDataFeatures()
             self._features.update_electrical_data_feature(raw_event['features'])
+
+    @property
+    def clamps(self) -> dict:
+        """Type of each clamp, keyed as in the features: electricalData (global) and P1 to P3"""
+        return {
+            'electricalData': self._features.electricalData,
+            'electricalDataP1': self._features.electricalDataP1,
+            'electricalDataP2': self._features.electricalDataP2,
+            'electricalDataP3': self._features.electricalDataP3,
+        }
+
+    @property
+    def three_phase(self) -> bool:
+        """Three-phase: the global clamp is used, P1 to P3 are not"""
+        return self._features.electricalData != ElectricalDataFeature.UNUSED
+
+    async def set_clamps(self, clamps: dict):
+        """Send the type of every clamp at once (hubCommand deviceConfig)."""
+        if self._set_clamps_callback is None:
+            _LOGGER.error("No callback set for set_clamps")
+            return
+        # Only reported back on the next productInfo: keep what is sent until then.
+        # Set before sending, the callback refreshes every clamp entity with it.
+        self._features.update_electrical_data_feature(clamps)
+        await self._set_clamps_callback(clamps)
 
     def __str__(self) -> str:
         """Get string representation."""
