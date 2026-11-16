@@ -8,7 +8,7 @@ from homeassistant.components.button import ButtonEntity, ButtonDeviceClass, ENT
 
 
 from .const import PACKAGE_NAME
-from .device import StoreyMaster
+from .device import StoreyMaster, KYP
 
 _LOGGER = logging.getLogger(PACKAGE_NAME)
 
@@ -43,6 +43,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
                 new_entities = []
                 if isinstance(device, StoreyMaster):
                     new_entities.append(SunologyStoreyRebootButtonEntity(device, hass))
+
+                if isinstance(device, KYP):
+                    new_entities.append(SunologyKypRebootButtonEntity(device, hass))
 
                 if not 'device_entities' in coordinated_device:
                     coordinated_device['device_entities'] = []
@@ -85,6 +88,50 @@ class SunologyStoreyRebootButtonEntity(ButtonEntity):
     async def async_press(self) -> None:
         """Reboot the Storey."""
         await self._device.send_battery_command({"reboot": True})
+
+    @property
+    def name(self):
+        """Return the name of the entity."""
+        return f"{self._name} reboot"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info."""
+        return self._device.device_info
+
+class SunologyKypRebootButtonEntity(ButtonEntity):
+    """Reboot a KYP."""
+
+    def __init__(self, device:KYP, hass):
+        """Set up SunologyKypRebootButtonEntity for a KYP."""
+
+        self._device = device
+        self._name = device.name
+        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"kypReboot")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
+        self._attr_device_info = device.device_info # For automatic device registration
+        self._attr_device_class = ButtonDeviceClass.RESTART
+        self._hass = hass
+
+    @property
+    def entity_category(self):
+        return EntityCategory.CONFIG
+
+    @property
+    def hass(self):
+        return self._hass
+
+    @hass.setter
+    def hass(self, hass):
+        pass
+
+    @property
+    def unique_id(self):
+        """Return the unique ID."""
+        return f"kypReboot_{_format_devid_mac(self._device.device_id)}".lower()
+
+    async def async_press(self) -> None:
+        """Reboot the KYP."""
+        await self._device.send_kyp_conf({"reboot": True})
 
     @property
     def name(self):

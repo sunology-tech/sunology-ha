@@ -35,6 +35,7 @@ from .device import (
     Gateway,
     StoreyMaster,
     StoreyPack,
+    KYP,
     SunologyAbstractDevice,
     SolarEventInterface,
     BatteryEventInterface,
@@ -56,6 +57,7 @@ from .const import (
     RECONNECT_BACKOFF_MAX,
     DOMAIN,
     PACKAGE_NAME,
+    KYP_CONF_FEATURE,
     FlowWorkingModes
 )
 
@@ -449,6 +451,19 @@ class SunologyContext:
             }
         })
 
+    async def send_setFlowNodeEnabled(self, device_id: str, enabled: bool):
+        """Include (True) or exclude (False) a device from the hub Flow"""
+        await self.socket.send_hub_command({
+            "deviceConfig": {
+                "id": device_id,
+                "features": {
+                    "flowNode": {
+                        "enabled": enabled
+                    }
+                }
+            }
+        })
+
     async def send_deviceFeatures(self, device_id: str, features: dict):
         """Send deviceConfig features command for a device"""
         await self.socket.send_hub_command({
@@ -571,6 +586,11 @@ class SunologyContext:
                     new_devices.append(SmartMeter_3P(product_data, set_clamps_callback))
                 case "ERL_GEN2":
                     new_devices.append(LinkyTransmitter(product_data))
+                case "KYP":
+                    device_id = product_data['id']
+                    async def send_kyp_conf_callback(body: dict, captured_id=device_id):
+                        await self.send_deviceFeatures(captured_id, {KYP_CONF_FEATURE: body})
+                    new_devices.append(KYP(product_data, send_kyp_conf_callback))
                 case _:
                     _LOGGER.warning("Unmanaged device receive on device_event")
                     new_devices.append(SunologyAbstractDevice(product_data))
@@ -585,6 +605,9 @@ class SunologyContext:
         new_devices = self.process_new_device(product_data)
         for device in new_devices:
             _LOGGER.info("New devices found %s", device)
+            async def set_flow_enabled_callback(enabled: bool, captured_id=device.device_id):
+                await self.send_setFlowNodeEnabled(captured_id, enabled)
+            device.set_flow_enabled_callback = set_flow_enabled_callback
             self._sunology_devices.append(device)
             self.add_device_to_coordinator(device)
         if len(new_devices) > 0:
@@ -641,8 +664,11 @@ class SunologyContext:
                                     sub_device.battery_event_update(pack)
                                     _update_entities(sub_coordinated_device)
                                     break
+                elif isinstance(device, KYP):
+                    device.update_battery_event(data)
+                    _update_entities(coordinated_device)
                 else:
-                    _LOGGER.info("Solar event receive on non storey master device")
+                    _LOGGER.info("Battery event receive on non battery device")
                 break
 
     @callback

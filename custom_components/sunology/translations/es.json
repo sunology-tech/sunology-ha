@@ -72,6 +72,9 @@
     },
     "meter_clamp_single_grid": {
       "message": "Solo una pinza puede medir la red. Cambie primero la pinza ajustada actualmente en red."
+    },
+    "kyp_flow_enabled": {
+      "message": "El STREAM Connect controla este KYP mientras el modo Experto está activo y sobrescribiría la consigna. Desactive primero el modo Experto."
     }
   }
 }

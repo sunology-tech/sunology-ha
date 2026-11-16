@@ -72,6 +72,9 @@
     },
     "meter_clamp_single_grid": {
       "message": "Une seule pince peut mesurer le réseau. Changez d'abord la pince actuellement réglée sur réseau."
+    },
+    "kyp_flow_enabled": {
+      "message": "Le STREAM Connect pilote cette KYP tant que le mode Expert est actif et écraserait la consigne. Désactivez d'abord le mode Expert."
     }
   }
 }

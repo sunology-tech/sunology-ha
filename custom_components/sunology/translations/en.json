@@ -72,6 +72,9 @@
     },
     "meter_clamp_single_grid": {
       "message": "Only one clamp can measure the grid. Change the clamp currently set to grid first."
+    },
+    "kyp_flow_enabled": {
+      "message": "The STREAM Connect drives this KYP while Expert mode is on and would override the setpoint. Turn Expert mode off first."
     }
   }
 }

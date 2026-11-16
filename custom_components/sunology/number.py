@@ -12,13 +12,16 @@ from .const import (
     STOREY_SET_POWER_DEFAULT,
     STOREY_MIN_SOC_MIN,
     STOREY_MIN_SOC_MAX,
+    KYP_SET_POWER_DEFAULT,
+    KYP_MIN_SOC_MIN,
+    KYP_MIN_SOC_MAX,
     PLAYMAX_CHARGING_THRESHOLD_MIN,
     PLAYMAX_CHARGING_THRESHOLD_MAX,
     StoreyWorkingModes,
     PACKAGE_NAME,
     DOMAIN
 )
-from .device import StoreyMaster, PLAYMax
+from .device import StoreyMaster, PLAYMax, KYP
 
 _LOGGER = logging.getLogger(PACKAGE_NAME)
 
@@ -57,6 +60,10 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
 
                 if isinstance(device, PLAYMax):
                     new_entities.append(SunologyPlayMaxChargingThresholdNumberEntity(device, hass))
+
+                if isinstance(device, KYP):
+                    new_entities.append(SunologyKypSetPowerNumberEntity(device, hass))
+                    new_entities.append(SunologyKypMinSocNumberEntity(device, hass))
 
                 if not 'device_entities' in coordinated_device:
                     coordinated_device['device_entities'] = []
@@ -255,6 +262,141 @@ class SunologyPlayMaxChargingThresholdNumberEntity(NumberEntity):
     def icon(self):
         """icon getter"""
         return "mdi:solar-power-variant"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info."""
+        return self._device.device_info
+
+class SunologyKypSetPowerNumberEntity(NumberEntity):
+    """Represent the target power of a KYP, for remote control.
+
+    Same sign as the battery power and target power sensors: positive when the
+    KYP discharges, negated on the way out like the Storey. Sent once, never stored
+    by the hub. Refused while Expert mode is on: the hub Flow would override it.
+    """
+
+    def __init__(self, device:KYP, hass):
+        """Set up SunologyKypSetPowerNumberEntity for a KYP."""
+
+        self._device = device
+        self._name = device.name
+        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"kypSetPower")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
+        self._attr_device_info = device.device_info # For automatic device registration
+        self._attr_native_unit_of_measurement = UnitOfPower.WATT
+        self._attr_device_class = NumberDeviceClass.POWER
+        self._attr_mode = NumberMode.BOX
+        self._attr_native_step = 1
+        self._hass = hass
+
+    @property
+    def native_min_value(self):
+        """Full charge power reported by the KYP (maxCons), negative here"""
+        return -(self._device.maxInput or KYP_SET_POWER_DEFAULT)
+
+    @property
+    def native_max_value(self):
+        """Full discharge power reported by the KYP (maxProd)"""
+        return self._device.maxOutput or KYP_SET_POWER_DEFAULT
+
+    @property
+    def entity_category(self):
+        return None
+
+    @property
+    def hass(self):
+        return self._hass
+
+    @hass.setter
+    def hass(self, hass):
+        pass
+
+    @property
+    def unique_id(self):
+        """Return the unique ID."""
+        return f"kypSetPower_{_format_devid_mac(self._device.device_id)}".lower()
+
+    @property
+    def native_value(self):
+        """Target power the KYP applies (targetPow), so a setPower shows up once taken"""
+        return (self._device.targetPow * -1) if self._device.targetPow is not None else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Send the target power."""
+        if self._device.flow_enabled:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="kyp_flow_enabled",
+            )
+        await self._device.send_kyp_conf({"setPower": int(value) * -1})
+
+    @property
+    def name(self):
+        """Return the name of the entity."""
+        return f"{self._name} set power"
+
+    @property
+    def icon(self):
+        """icon getter"""
+        return "mdi:battery-charging-medium"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info."""
+        return self._device.device_info
+
+class SunologyKypMinSocNumberEntity(NumberEntity):
+    """Represent the backup SoC a KYP always keeps."""
+
+    def __init__(self, device:KYP, hass):
+        """Set up SunologyKypMinSocNumberEntity for a KYP."""
+
+        self._device = device
+        self._name = device.name
+        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"kypMinSoc")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
+        self._attr_device_info = device.device_info # For automatic device registration
+        self._attr_native_unit_of_measurement = PERCENTAGE
+        self._attr_native_min_value = KYP_MIN_SOC_MIN
+        self._attr_native_max_value = KYP_MIN_SOC_MAX
+        self._attr_native_step = 1
+        self._hass = hass
+
+    @property
+    def entity_category(self):
+        return None
+
+    @property
+    def hass(self):
+        return self._hass
+
+    @hass.setter
+    def hass(self, hass):
+        pass
+
+    @property
+    def unique_id(self):
+        """Return the unique ID."""
+        return f"kypMinSoc_{_format_devid_mac(self._device.device_id)}".lower()
+
+    @property
+    def native_value(self):
+        """Minimal SoC reported by the KYP"""
+        return self._device.min_soc
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Send the minimal SoC."""
+        await self._device.send_kyp_conf({"minSoc": int(value)})
+        self.async_write_ha_state()
+
+    @property
+    def name(self):
+        """Return the name of the entity."""
+        return f"{self._name} minimum SoC"
+
+    @property
+    def icon(self):
+        """icon getter"""
+        return "mdi:battery-lock"
 
     @property
     def device_info(self) -> DeviceInfo:

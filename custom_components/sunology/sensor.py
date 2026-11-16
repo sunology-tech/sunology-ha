@@ -22,6 +22,7 @@ from .device import (
     Gateway,
     StoreyMaster,
     StoreyPack,
+    KYP,
     SunologyAbstractDevice,
     SolarEventInterface,
     BatteryEventInterface,
@@ -78,7 +79,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
                 if isinstance(device, BatteryEventInterface):
                     new_entities.append(SunologyBatteryPowerSensorEntity(device, hass))
                     new_entities.append(SunologyBatterySocSensorEntity(device, hass))
-                    new_entities.append(SunologyBatteryTempSensorEntity(device, hass))
+                    # The KYP does not measure its temperatures yet (always 0).
+                    if not isinstance(device, KYP):
+                        new_entities.append(SunologyBatteryTempSensorEntity(device, hass))
                     if(isinstance(device,(StoreyMaster, StoreyPack))):
                         new_entities.append(SunologyBatteryCellsTempSensorEntity(device, hass))
                         new_entities.append(SunologyBatteryRadTempSensorEntity(device, hass))
@@ -91,6 +94,16 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
                 if isinstance(device, StoreyMaster):
                     new_entities.append(SunologyBatteryMasterStatusSensorEntity(device, hass))
                     new_entities.append(SunologyBatteryMasterAcVoltageSensorEntity(device, hass))
+
+                if isinstance(device, KYP):
+                    new_entities.append(SunologyBatteryTargetPowerSensorEntity(device, hass))
+                    new_entities.append(SunologyBatteryEnergyProducedSensorEntity(device, hass))
+                    new_entities.append(SunologyBatteryEnergyConsumedSensorEntity(device, hass))
+                    new_entities.append(SunologyBatteryMasterStatusSensorEntity(device, hass))
+                    new_entities.append(SunologyBatteryMasterAcVoltageSensorEntity(device, hass))
+                    new_entities.append(SunologyElectricityFrequencySensorEntity(device, hass))
+                    new_entities.append(SunologyOnOffValueSensorEntity(device, hass, "working_mode"))
+                    new_entities.append(SunologyOnOffValueSensorEntity(device, hass, "active_alarms"))
 
                 if isinstance(device, SmartMeter_3P):
                     new_entities.append(SunologyElectricalDataSensorEntity_Power(device,  SmartMeterPhase.ALL, hass))
@@ -856,7 +869,8 @@ class SunologyBatteryMasterAcVoltageSensorEntity(SensorEntity):
     @property
     def name(self):
         """ Entity name """
-        return f"{self._name} battery master AC Voltage"
+        master = " master" if isinstance(self._device, StoreyMaster) else ""
+        return f"{self._name} battery{master} AC Voltage"
 
     @property
     def icon(self):
@@ -1136,7 +1150,8 @@ class SunologyBatteryMasterStatusSensorEntity(SensorEntity):
     @property
     def name(self):
         """ Entity name """
-        return f"{self._name} master Status"
+        master = " master" if isinstance(self._device, StoreyMaster) else ""
+        return f"{self._name}{master} Status"
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -1146,12 +1161,12 @@ class SunologyBatteryMasterStatusSensorEntity(SensorEntity):
     @property
     def options(self) -> DeviceInfo:
         """Return the device info."""
-        return [
+        return getattr(self._device, "status_options", [
             "CHARGING",
             "DISCHARGING",
             "OFFGRID_DISCHARGING",
             "OFF"
-        ]
+        ])
     
     @property
     def device_class(self):
@@ -1842,6 +1857,11 @@ _ON_OFF_VALUES = {
                     SensorDeviceClass.DURATION, None, "mdi:timer-sand", True),
     "max_cons": (lambda d: d.flowNodeConfig.maxCons, "driven load power", "W",
                  SensorDeviceClass.POWER, None, "mdi:water-boiler", True),
+    # KYP battery
+    "working_mode": (lambda d: d.working_mode, "working mode", None,
+                     None, None, "mdi:cog-outline", False),
+    "active_alarms": (lambda d: d.active_alarms, "active alarms", None,
+                      None, SensorStateClass.MEASUREMENT, "mdi:alert-outline", True),
 }
 
 class SunologyOnOffValueSensorEntity(SensorEntity):

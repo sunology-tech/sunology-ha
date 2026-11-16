@@ -72,6 +72,9 @@
     },
     "meter_clamp_single_grid": {
       "message": "Nur eine Zange kann das Netz messen. Ändern Sie zuerst die Zange, die derzeit auf Netz eingestellt ist."
+    },
+    "kyp_flow_enabled": {
+      "message": "Der STREAM Connect steuert diesen KYP, solange der Expertenmodus aktiv ist, und würde den Sollwert überschreiben. Schalten Sie zuerst den Expertenmodus aus."
     }
   }
 }
