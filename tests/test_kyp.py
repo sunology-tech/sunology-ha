@@ -5,9 +5,6 @@ firmware sends them flat for now. Both must work.
 """
 import json
 
-import pytest
-
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
 from .test_tap import HUB_ID, entities_of, settle, setup as tap_setup
@@ -162,11 +159,21 @@ async def test_kyp_set_power_is_negated(hass, no_hub_connection):
     assert sent_kyp_conf(no_hub_connection) == {"id": KYP_ID, "features": {"kypConf": {"setPower": -500}}}
 
 
-async def test_kyp_set_power_refused_in_expert_mode(hass, no_hub_connection):
+async def test_kyp_set_power_greyed_in_expert_mode(hass, no_hub_connection):
     _, _, ents = await setup(hass)
+    power_id = ents[f"kypsetpower_{KID}"].entity_id
+    expert_id = ents[f"flowenabled_{KID}"].entity_id
+    assert hass.states.get(power_id).state == "unavailable"
     no_hub_connection.reset_mock()
 
-    with pytest.raises(ServiceValidationError):
-        await hass.services.async_call("number", "set_value", {
-            "entity_id": ents[f"kypsetpower_{KID}"].entity_id, "value": 500}, blocking=True)
+    await hass.services.async_call("number", "set_value", {
+        "entity_id": power_id, "value": 500}, blocking=True)
     no_hub_connection.assert_not_awaited()
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": expert_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(power_id).state != "unavailable"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": expert_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(power_id).state == "unavailable"

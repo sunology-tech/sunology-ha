@@ -463,6 +463,8 @@ class SunologyContext:
                 }
             }
         })
+        # Expert mode greys out or frees the KYP set power.
+        self._update_device_entities(device_id)
 
     async def send_deviceFeatures(self, device_id: str, features: dict):
         """Send deviceConfig features command for a device"""
@@ -473,13 +475,20 @@ class SunologyContext:
             }
         })
         # One change moves several entities of the device (clamp mode and clamps).
-        for coordinated_device in self._sunology_devices_coordinated:
-            if coordinated_device['device'].device_id == device_id:
-                _update_entities(coordinated_device)
+        self._update_device_entities(device_id)
 
     async def send_batteryCommand(self, device_id: str, body: dict):
         """Send a batteryCommand to a WebSocket battery, relayed by the hub"""
         await self.socket.send_transfer_command(device_id, "batteryCommand", body)
+        # The Storey working mode greys out or frees its set power.
+        self._update_device_entities(device_id)
+
+    def _update_device_entities(self, device_id: str):
+        """Refresh every entity of a device after a command (written once the
+        device kept what was sent)."""
+        for coordinated_device in self._sunology_devices_coordinated:
+            if coordinated_device['device'].device_id == device_id:
+                _update_entities(coordinated_device)
 
 
     def process_new_device(self, product_data):

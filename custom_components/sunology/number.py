@@ -123,6 +123,11 @@ class SunologyStoreySetPowerNumberEntity(NumberEntity):
         return f"storeySetPower_{_format_devid_mac(self._device.device_id)}".lower()
 
     @property
+    def available(self) -> bool:
+        """Greyed out unless the Storey is in the Home Assistant working mode"""
+        return self._device.working_mode == StoreyWorkingModes.CUSTOM_REMOTE
+
+    @property
     def native_value(self):
         """Target power the Storey applies (targetPow), so a setPower shows up once taken"""
         return (self._device.targetPow * -1) if self._device.targetPow is not None else None
@@ -315,6 +320,11 @@ class SunologyKypSetPowerNumberEntity(NumberEntity):
     def unique_id(self):
         """Return the unique ID."""
         return f"kypSetPower_{_format_devid_mac(self._device.device_id)}".lower()
+
+    @property
+    def available(self) -> bool:
+        """Greyed out while Expert mode is on: the hub Flow drives the KYP"""
+        return not self._device.flow_enabled
 
     @property
     def native_value(self):
