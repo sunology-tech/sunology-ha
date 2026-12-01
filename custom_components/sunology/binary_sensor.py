@@ -14,7 +14,8 @@ from homeassistant.components.binary_sensor import (
 from .const import PACKAGE_NAME, DOMAIN as SUNOLOGY_DOMAIN
 from .device import (
     SunologyAbstractDevice,
-    OnOffDevice
+    OnOffDevice,
+    Gateway
 )
 
 _LOGGER = logging.getLogger(PACKAGE_NAME)
@@ -51,6 +52,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
                 new_entities = []
                 if isinstance(device, OnOffDevice):
                     new_entities.append(SunologyRelayStateBinarySensorEntity(device, hass))
+
+                if isinstance(device, Gateway):
+                    new_entities.append(SunologyOpenNetworkBinarySensorEntity(device, hass))
 
                 if not 'device_entities' in coordinated_device:
                     coordinated_device['device_entities'] = []
@@ -115,6 +119,58 @@ class SunologyRelayStateBinarySensorEntity(BinarySensorEntity):
         if self.is_on:
             return "mdi:electric-switch-closed"
         return "mdi:electric-switch"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info."""
+        return self._device.device_info
+
+class SunologyOpenNetworkBinarySensorEntity(BinarySensorEntity):
+    """Show whether the accessories network of the STREAM Connect is open for pairing.
+
+    It is opened with the open accessories network button and closes by itself.
+    """
+
+    def __init__(self, device:Gateway, hass):
+        """Set up SunologyOpenNetworkBinarySensorEntity for a STREAM Connect."""
+
+        self._device = device
+        self._name = device.name
+        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"openNetwork")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
+        self._attr_device_info = device.device_info # For automatic device registration
+        self._hass = hass
+
+    @property
+    def entity_category(self):
+        return None
+
+    @property
+    def hass(self):
+        return self._hass
+
+    @hass.setter
+    def hass(self, hass):
+        pass
+
+    @property
+    def unique_id(self):
+        """Return the unique ID."""
+        return f"openNetworkState_{_format_devid_mac(self._device.device_id)}".lower()
+
+    @property
+    def is_on(self):
+        """state property"""
+        return self._device.open_network
+
+    @property
+    def name(self):
+        """Return the name of the entity."""
+        return f"{self._name} accessories network open"
+
+    @property
+    def icon(self):
+        """icon getter"""
+        return "mdi:link-variant" if self.is_on else "mdi:link-variant-off"
 
     @property
     def device_info(self) -> DeviceInfo:

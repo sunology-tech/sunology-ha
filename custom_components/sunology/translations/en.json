@@ -34,6 +34,47 @@
           "unknown": "Unknown status"
         }
       }
+    },
+    "select": {
+      "storey_working_mode": {
+        "state": {
+          "undefined": "Undefined",
+          "cloud_schedule": "Suncast",
+          "hub_remote": "Expert",
+          "custom_remote": "Home Assistant"
+        }
+      },
+      "meter_clamp_mode": {
+        "state": {
+          "three_phase": "Three-phase",
+          "single_phase": "Single-phase"
+        }
+      },
+      "meter_clamp_type": {
+        "state": {
+          "unused": "Unused",
+          "producer": "Production",
+          "load": "Consumption",
+          "grid": "Grid"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "storey_not_custom_remote": {
+      "message": "The Storey only applies a set power in Home Assistant working mode. Switch the working mode first."
+    },
+    "meter_clamp_three_phase_only": {
+      "message": "The global clamp setting is only used in three-phase mode. Switch the clamp mode first."
+    },
+    "meter_clamp_single_phase_only": {
+      "message": "In three-phase mode only the global clamp setting is used. Switch the clamp mode to single-phase to set each clamp."
+    },
+    "meter_clamp_single_grid": {
+      "message": "Only one clamp can measure the grid. Change the clamp currently set to grid first."
+    },
+    "kyp_flow_enabled": {
+      "message": "The STREAM Connect drives this KYP while Expert mode is on and would override the setpoint. Turn Expert mode off first."
     }
   }
 }

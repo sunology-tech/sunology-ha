@@ -20,6 +20,7 @@ from homeassistant.const import Platform
 from homeassistant.components import zeroconf
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
@@ -35,6 +36,7 @@ from .device import (
     Gateway,
     StoreyMaster,
     StoreyPack,
+    KYP,
     SunologyAbstractDevice,
     SolarEventInterface,
     BatteryEventInterface,
@@ -56,12 +58,33 @@ from .const import (
     RECONNECT_BACKOFF_MAX,
     DOMAIN,
     PACKAGE_NAME,
+    KYP_CONF_FEATURE,
     FlowWorkingModes
 )
 
 _LOGGER = logging.getLogger(PACKAGE_NAME)
 
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.BUTTON]
+
+# Entities the integration no longer provides, as (platform, unique_id prefix).
+# Removed from the registry at setup so they do not stay as "no longer provided".
+REMOVED_ENTITIES = [
+    # cellsTmp is deprecated: the firmware sends the same value as batTmp (1.5.0).
+    (Platform.SENSOR, "cellstmp_"),
+    # The hub cannot close the accessories network: the switch became a button (1.5.0).
+    (Platform.SWITCH, "opennetwork_"),
+]
+
+
+def _remove_deprecated_entities(hass, entry: ConfigEntry):
+    """Remove from the entity registry the entities listed in REMOVED_ENTITIES."""
+    entity_registry = er.async_get(hass)
+    for entity_entry in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        for platform, prefix in REMOVED_ENTITIES:
+            if entity_entry.domain == platform and entity_entry.unique_id.startswith(prefix):
+                _LOGGER.info("Remove deprecated entity %s", entity_entry.entity_id)
+                entity_registry.async_remove(entity_entry.entity_id)
+                break
 
 
 async def async_setup_entry(hass, entry: SunologyConfigEntry):
@@ -78,6 +101,8 @@ async def async_setup_entry(hass, entry: SunologyConfigEntry):
     _LOGGER.info("Context-setup and start the thread")
     _LOGGER.info("Thread started")
     entry.runtime_data = context
+
+    _remove_deprecated_entities(hass, entry)
 
     # We add device to the context
     await context.init_context(hass)
@@ -449,6 +474,45 @@ class SunologyContext:
             }
         })
 
+    async def send_setFlowNodeEnabled(self, device_id: str, enabled: bool):
+        """Include (True) or exclude (False) a device from the hub Flow"""
+        await self.socket.send_hub_command({
+            "deviceConfig": {
+                "id": device_id,
+                "features": {
+                    "flowNode": {
+                        "enabled": enabled
+                    }
+                }
+            }
+        })
+        # Expert mode greys out or frees the KYP set power.
+        self._update_device_entities(device_id)
+
+    async def send_deviceFeatures(self, device_id: str, features: dict):
+        """Send deviceConfig features command for a device"""
+        await self.socket.send_hub_command({
+            "deviceConfig": {
+                "id": device_id,
+                "features": features
+            }
+        })
+        # One change moves several entities of the device (clamp mode and clamps).
+        self._update_device_entities(device_id)
+
+    async def send_batteryCommand(self, device_id: str, body: dict):
+        """Send a batteryCommand to a WebSocket battery, relayed by the hub"""
+        await self.socket.send_transfer_command(device_id, "batteryCommand", body)
+        # The Storey working mode greys out or frees its set power.
+        self._update_device_entities(device_id)
+
+    def _update_device_entities(self, device_id: str):
+        """Refresh every entity of a device after a command (written once the
+        device kept what was sent)."""
+        for coordinated_device in self._sunology_devices_coordinated:
+            if coordinated_device['device'].device_id == device_id:
+                _update_entities(coordinated_device)
+
 
     def process_new_device(self, product_data):
         new_devices = []
@@ -463,7 +527,8 @@ class SunologyContext:
                 if device.device_id == product_data['id']:
                     found = True
                     device.update_product(product_data)
-                    
+                    _update_entities(coordinated_device)
+
                     if product_data['productName'] == "STREAM_CONNECT" and "devices" in product_data.keys():
                         for sub_device in product_data['devices']:
                             new_devices.extend(self.process_new_device(sub_device))
@@ -496,7 +561,10 @@ class SunologyContext:
             _LOGGER.info("Device not found in coordoned device list %s , %s", product_data['id'], [x['device'].device_id for x in self._sunology_devices_coordinated])
             match product_data['productName']:
                 case "PLAY_MAX":
-                    new_devices.append(PLAYMax(product_data))
+                    device_id = product_data['id']
+                    async def send_batteryCommand_callback(body: dict, captured_id=device_id):
+                        await self.send_batteryCommand(captured_id, body)
+                    new_devices.append(PLAYMax(product_data, send_batteryCommand_callback))
                 case "PLAY" | "PLAY2":
                     new_devices.append(PLAY(product_data))
                 case "CITY":
@@ -521,7 +589,10 @@ class SunologyContext:
                         await self.send_setFlowNodeMode(captured_id, mode)
                     new_devices.append(LegrandContactor(product_data, set_flowNodeMode_callback))
                 case "STOREY":
-                    master = StoreyMaster(product_data)
+                    device_id = product_data['id']
+                    async def send_batteryCommand_callback(body: dict, captured_id=device_id):
+                        await self.send_batteryCommand(captured_id, body)
+                    master = StoreyMaster(product_data, send_batteryCommand_callback)
                     products_valid=True
                     if 'battery' not in product_data.keys():
                         _LOGGER.warning("No battery data found for Storey %s", product_data['id'])
@@ -541,9 +612,17 @@ class SunologyContext:
                     if products_valid:
                         new_devices.append(master)
                 case "STREAM_METER":
-                    new_devices.append(SmartMeter_3P(product_data))
+                    device_id = product_data['id']
+                    async def set_clamps_callback(clamps: dict, captured_id=device_id):
+                        await self.send_deviceFeatures(captured_id, clamps)
+                    new_devices.append(SmartMeter_3P(product_data, set_clamps_callback))
                 case "ERL_GEN2":
                     new_devices.append(LinkyTransmitter(product_data))
+                case "KYP":
+                    device_id = product_data['id']
+                    async def send_kyp_conf_callback(body: dict, captured_id=device_id):
+                        await self.send_deviceFeatures(captured_id, {KYP_CONF_FEATURE: body})
+                    new_devices.append(KYP(product_data, send_kyp_conf_callback))
                 case _:
                     _LOGGER.warning("Unmanaged device receive on device_event")
                     new_devices.append(SunologyAbstractDevice(product_data))
@@ -558,6 +637,9 @@ class SunologyContext:
         new_devices = self.process_new_device(product_data)
         for device in new_devices:
             _LOGGER.info("New devices found %s", device)
+            async def set_flow_enabled_callback(enabled: bool, captured_id=device.device_id):
+                await self.send_setFlowNodeEnabled(captured_id, enabled)
+            device.set_flow_enabled_callback = set_flow_enabled_callback
             self._sunology_devices.append(device)
             self.add_device_to_coordinator(device)
         if len(new_devices) > 0:
@@ -614,8 +696,11 @@ class SunologyContext:
                                     sub_device.battery_event_update(pack)
                                     _update_entities(sub_coordinated_device)
                                     break
+                elif isinstance(device, KYP):
+                    device.update_battery_event(data)
+                    _update_entities(coordinated_device)
                 else:
-                    _LOGGER.info("Solar event receive on non storey master device")
+                    _LOGGER.info("Battery event receive on non battery device")
                 break
 
     @callback

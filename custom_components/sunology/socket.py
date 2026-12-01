@@ -148,10 +148,24 @@ class SunologySocket():
 
     async def send_hub_command(self, body):
         """ send a command to the hub """
+        frame = json.dumps({"event": "hubCommand", "data": body})
         if self._connected:
-            await self._socket.send(json.dumps({"event": "hubCommand", "data": body}))
+            _LOGGER.debug('HubCommand sent: %s', frame)
+            await self._socket.send(frame)
         else:
-            _LOGGER.warning('Socket not connected')
+            _LOGGER.warning('Socket not connected, hubCommand dropped: %s', frame)
+
+    async def send_transfer_command(self, device_id, event, body):
+        """ send a command the hub forwards to one of its WebSocket devices """
+        frame = json.dumps({
+            "event": "transferCommand",
+            "data": {"id": device_id, "data": {"event": event, "data": body}}
+        })
+        if self._connected:
+            _LOGGER.debug('transferCommand sent: %s', frame)
+            await self._socket.send(frame)
+        else:
+            _LOGGER.warning('Socket not connected, transferCommand dropped: %s', frame)
 
     async def connect(self, lan_host_ip, lan_port, auth_token, basepath="ws", end_timeout=5):
         """ connect to the sunology socket"""

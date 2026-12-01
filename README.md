@@ -47,6 +47,34 @@ You need to have an Home Assistant and a Sunology STREAM Connect
    - Enter the IP address or hostname of your STREAM Connect device.
    - Enter the network port of your STREAM Connect device.
 
+## Battery remote control / Pilotage des batteries
+
+### 🇬🇧 English
+
+Home Assistant can drive your batteries, but only once you take control away from the STREAM Connect:
+
+- **Storey**: set the **working mode** to **Home Assistant**. In any other mode, the Storey ignores the power setpoint sent by Home Assistant.
+- **KYP**: turn **Expert mode** off. While it is on, the STREAM Connect drives the KYP and Home Assistant refuses the power setpoint.
+
+Never mix the two: Expert mode and Home Assistant would send conflicting setpoints to the same battery. Switch back to Expert mode (or Suncast for the Storey) when you stop driving the battery from Home Assistant.
+
+Power sign: in Home Assistant, a **negative** power means the battery **charges**, a **positive** power means it **discharges**.
+
+**Support**: remote control from Home Assistant is for advanced users. Sunology customer service is not trained on Home Assistant and cannot help with it. Report any problem in the [GitHub issues](https://github.com/sunology-tech/sunology-ha/issues), not to customer service.
+
+### 🇫🇷 Français
+
+Home Assistant peut piloter vos batteries, à condition de reprendre la main sur le STREAM Connect :
+
+- **Storey** : passez le **mode de fonctionnement** (« working mode ») sur **Home Assistant**. Dans tout autre mode, la Storey ignore la consigne de puissance envoyée par Home Assistant.
+- **KYP** : désactivez le **mode Expert** (« Expert mode »). Tant qu'il est actif, le STREAM Connect pilote la KYP et Home Assistant refuse la consigne de puissance.
+
+Ne mélangez jamais les deux : le mode Expert et Home Assistant enverraient des consignes contradictoires à la même batterie. Revenez au mode Expert (ou Suncast pour la Storey) quand vous arrêtez de piloter la batterie depuis Home Assistant.
+
+Signe de la puissance : dans Home Assistant, une puissance **négative** signifie que la batterie **se charge**, une puissance **positive** qu'elle **se décharge**.
+
+**Support** : le pilotage depuis Home Assistant est réservé aux utilisateurs avertis. Le service client Sunology n'est pas formé sur Home Assistant et ne pourra pas vous aider. Signalez tout problème dans les [issues GitHub](https://github.com/sunology-tech/sunology-ha/issues), pas au service client.
+
 ## Logging
 
 To enable detailed logging for troubleshooting, you can configure the logger in your `configuration.yaml` file:
