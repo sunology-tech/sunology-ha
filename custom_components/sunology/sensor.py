@@ -83,7 +83,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
                     if not isinstance(device, KYP):
                         new_entities.append(SunologyBatteryTempSensorEntity(device, hass))
                     if(isinstance(device,(StoreyMaster, StoreyPack))):
-                        new_entities.append(SunologyBatteryCellsTempSensorEntity(device, hass))
                         new_entities.append(SunologyBatteryRadTempSensorEntity(device, hass))
                         new_entities.append(SunologyBatteryTargetPowerSensorEntity(device, hass))
                         new_entities.append(SunologyBatteryDcVoltageSensorEntity(device, hass))
@@ -1340,75 +1339,6 @@ class SunologyBatteryTempSensorEntity(SensorEntity):
         """ Entity state_class """
         return SensorStateClass.MEASUREMENT
 
-class SunologyBatteryCellsTempSensorEntity(SensorEntity):
-    """Represent a mipower of a  device."""
-
-    def __init__(self, device:SunologyAbstractDevice, hass):
-        """Set up SunologBatteryPowerSensor entity."""
-        self._device = device
-        self._name = device.name
-        self._unit_of_measurement = "°C"
-        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"cellsTmp")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
-        self._state = None
-        self._hass = hass
-
-    @property
-    def entity_category(self):
-        return None
-
-    @property
-    def hass(self):
-        return self._hass
-
-    @hass.setter
-    def hass(self, hass):
-        pass
-
-    @property
-    def unique_id(self):
-        """Return the unique ID."""
-        return f"cellsTmp_{_format_devid_mac(self._device.device_id)}".lower()
-
-    @property
-    def state(self):
-        """state property"""
-        self._state = self._device.batTmp
-        return self._state
-
-    @property
-    def unit_of_measurement(self):
-        """unit of mesurment property"""
-        return self._unit_of_measurement
-
-    @property
-    def name(self):
-        """ Entity name """
-        return f"{self._name} battery cells Temperature"
-
-    @property
-    def icon(self):
-        """icon getter"""
-        return "mdi:temperature-celsius"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return the device info."""
-        return self._device.device_info
-    
-    @property
-    def device_class(self):
-        """ Entity device_class """
-        return SensorDeviceClass.TEMPERATURE
-
-    @property
-    def state_class(self):
-        """ Entity state_class """
-        return SensorStateClass.MEASUREMENT
-
-    @property
-    def should_poll(self) -> bool:
-        """No need to poll. Coordinator notifies entity of updates."""
-        return False
 class SunologyBatteryRadTempSensorEntity(SensorEntity):
     """Represent a mipower of a  device."""
 

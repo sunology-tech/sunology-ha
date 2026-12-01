@@ -254,7 +254,6 @@ class BatteryPackInterface():
 class BatteryEventInterface():
     """Sunology extra porperties for events."""
     def __init__(self, raw_device):
-        self._cellsTmp = None
         self._radTmp = None
         self._targetPow = None
         self._dcCurrent = None
@@ -280,11 +279,6 @@ class BatteryEventInterface():
         """Return the batTmp value"""
         return self._batTmp
     
-    @property
-    def cellsTmp(self):
-        """return the cellsTmp value"""
-        return self._cellsTmp
- 
     @property
     def radTmp(self):
         """return the radTmp value"""
@@ -331,8 +325,6 @@ class BatteryEventInterface():
             self._batPct = data['batPct']
         if 'batTmp' in data:
             self._batTmp = data['batTmp']
-        if 'cellsTmp' in data.keys():
-            self._cellsTmp = data['cellsTmp']
         if 'radTmp' in data.keys():
             self._radTmp = data['radTmp']
         if 'targetPow' in data.keys():

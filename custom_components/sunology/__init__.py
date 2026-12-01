@@ -20,6 +20,7 @@ from homeassistant.const import Platform
 from homeassistant.components import zeroconf
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
@@ -65,6 +66,26 @@ _LOGGER = logging.getLogger(PACKAGE_NAME)
 
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.BUTTON]
 
+# Entities the integration no longer provides, as (platform, unique_id prefix).
+# Removed from the registry at setup so they do not stay as "no longer provided".
+REMOVED_ENTITIES = [
+    # cellsTmp is deprecated: the firmware sends the same value as batTmp (1.5.0).
+    (Platform.SENSOR, "cellstmp_"),
+    # The hub cannot close the accessories network: the switch became a button (1.5.0).
+    (Platform.SWITCH, "opennetwork_"),
+]
+
+
+def _remove_deprecated_entities(hass, entry: ConfigEntry):
+    """Remove from the entity registry the entities listed in REMOVED_ENTITIES."""
+    entity_registry = er.async_get(hass)
+    for entity_entry in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        for platform, prefix in REMOVED_ENTITIES:
+            if entity_entry.domain == platform and entity_entry.unique_id.startswith(prefix):
+                _LOGGER.info("Remove deprecated entity %s", entity_entry.entity_id)
+                entity_registry.async_remove(entity_entry.entity_id)
+                break
+
 
 async def async_setup_entry(hass, entry: SunologyConfigEntry):
     """Set up Sunology entry."""
@@ -80,6 +101,8 @@ async def async_setup_entry(hass, entry: SunologyConfigEntry):
     _LOGGER.info("Context-setup and start the thread")
     _LOGGER.info("Thread started")
     entry.runtime_data = context
+
+    _remove_deprecated_entities(hass, entry)
 
     # We add device to the context
     await context.init_context(hass)

@@ -11,7 +11,6 @@ from homeassistant.components.switch import SwitchEntity, ENTITY_ID_FORMAT
 from .const import FlowWorkingModes, PACKAGE_NAME, DOMAIN as SUNOLOGY_DOMAIN
 from .device import (
     SunologyAbstractDevice,
-    Gateway,
     PLAYMax,
     KYP
 )
@@ -48,9 +47,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
                 device = coordinated_device['device']
                 coordinator = coordinated_device['coordinator']
                 new_entities = []
-                if isinstance(device, Gateway):
-                    new_entities.append(SunologOpenNetworkSwitchEntity(device, hass))
-
                 if isinstance(device, PLAYMax):
                     new_entities.append(SunologyPlayMaxBatteryOnSwitchEntity(device, hass))
 
@@ -67,77 +63,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
             async_add_entities(entities)
     _check_device()
     return True
-
-class SunologOpenNetworkSwitchEntity(SwitchEntity):
-    """Represent an open network option of a device."""
-
-    def __init__(self, device:SunologyAbstractDevice, hass):
-        """Set up SunologPvPowerSensor entity."""
-        
-        self._device = device
-        self._name = device.name
-        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"openNetwork")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
-        self._attr_device_info = device.device_info # For automatic device registration
-        self._state = STATE_OFF
-        self._hass = hass
-
-    @property
-    def entity_category(self):
-        return None
-
-    @property
-    def hass(self):
-        return self._hass
-
-    @hass.setter
-    def hass(self, hass):
-        pass
-
-    @property
-    def unique_id(self):
-        """Return the unique ID."""
-        return f"openNetwork_{_format_devid_mac(self._device.device_id)}".lower()
-
-    @property
-    def state(self):
-        """state property"""
-        self._state = STATE_ON if self._device.open_network else STATE_OFF
-        return self._state
-
-    @property
-    def is_on(self):
-        """state property"""
-        return self.state
-    
-    async def async_turn_on(self, **kwargs):
-        """Turn the entity on."""
-        self._state = STATE_ON
-        self._device.open_network = True
-        await self._device.set_openNetwork(True)
-    
-    async def async_turn_off(self, **kwargs):
-        """Turn the entity off."""
-        self._state = STATE_OFF
-        self._device.open_network = False
-        await self._device.set_openNetwork(False)
-
-    @property
-    def name(self):
-        """ pvP name """
-        return f"{self._name} open accessories network"
-
-    @property
-    def icon(self):
-        """icon getter"""
-        icon = "mdi:link-variant-off"
-        if self.state == STATE_ON :
-            icon = "mdi:link-variant"
-        return icon
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return the device info."""
-        return self._device.device_info
 
 class SunologyPlayMaxBatteryOnSwitchEntity(SwitchEntity):
     """Represent the battery mode of a PLAY Max.
