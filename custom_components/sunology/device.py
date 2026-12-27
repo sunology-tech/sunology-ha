@@ -263,6 +263,12 @@ class BatteryEventInterface():
         self._batTmp = None
         self._batPct = None
         self._batP = None
+        self._in_calibration = None
+
+    @property
+    def in_calibration(self):
+        """True while the battery calibrates itself, None if it never reported it"""
+        return self._in_calibration
 
     @property
     def batP(self):
@@ -337,6 +343,8 @@ class BatteryEventInterface():
             self._energyCons = data['energyCons']
         if 'energyProd' in data.keys():
             self._energyProd = data['energyProd']
+        if 'inCalibration' in data.keys():
+            self._in_calibration = data['inCalibration']
 
 
 
