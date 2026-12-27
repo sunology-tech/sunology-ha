@@ -3,6 +3,7 @@
 import logging
 from typing import Any
 
+from homeassistant.const import EntityCategory
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
@@ -15,7 +16,9 @@ from .const import PACKAGE_NAME, DOMAIN as SUNOLOGY_DOMAIN
 from .device import (
     SunologyAbstractDevice,
     OnOffDevice,
-    Gateway
+    Gateway,
+    StoreyMaster,
+    StoreyPack
 )
 
 _LOGGER = logging.getLogger(PACKAGE_NAME)
@@ -55,6 +58,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities): # pylint: d
 
                 if isinstance(device, Gateway):
                     new_entities.append(SunologyOpenNetworkBinarySensorEntity(device, hass))
+
+                if isinstance(device, (StoreyMaster, StoreyPack)):
+                    new_entities.append(SunologyInCalibrationBinarySensorEntity(device, hass))
 
                 if not 'device_entities' in coordinated_device:
                     coordinated_device['device_entities'] = []
@@ -171,6 +177,63 @@ class SunologyOpenNetworkBinarySensorEntity(BinarySensorEntity):
     def icon(self):
         """icon getter"""
         return "mdi:link-variant" if self.is_on else "mdi:link-variant-off"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device info."""
+        return self._device.device_info
+
+class SunologyInCalibrationBinarySensorEntity(BinarySensorEntity):
+    """Show whether a Storey, or one of its packs, is calibrating.
+
+    While it calibrates, a pack may get another power setpoint than the other packs.
+    """
+
+    def __init__(self, device:StoreyMaster | StoreyPack, hass):
+        """Set up SunologyInCalibrationBinarySensorEntity for a Storey master or pack."""
+
+        self._device = device
+        self._name = device.name
+        self.entity_id = f"{ENTITY_ID_FORMAT.format(f"inCalibration")}_{_format_devid_mac(device.device_id)}".lower()# pylint: disable=C0301
+        self._attr_device_info = device.device_info # For automatic device registration
+        self._hass = hass
+
+    @property
+    def entity_category(self):
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def hass(self):
+        return self._hass
+
+    @hass.setter
+    def hass(self, hass):
+        pass
+
+    @property
+    def unique_id(self):
+        """Return the unique ID."""
+        return f"inCalibration_{_format_devid_mac(self._device.device_id)}".lower()
+
+    @property
+    def is_on(self):
+        """state property"""
+        return self._device.in_calibration
+
+    @property
+    def available(self):
+        """Only available once the battery has reported inCalibration."""
+        return self._device.in_calibration is not None
+
+    @property
+    def name(self):
+        """Return the name of the entity."""
+        return f"{self._name} in calibration"
+
+    @property
+    def icon(self):
+        """icon getter"""
+        return "mdi:battery-sync" if self.is_on else "mdi:battery-check"
 
     @property
     def device_info(self) -> DeviceInfo:
